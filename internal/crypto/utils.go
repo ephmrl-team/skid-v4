@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"runtime"
 
-	"github.com/slipe-fun/skid-v4/pkg/protocol"
+	"github.com/ephmrl-team/skid-v4/pkg/protocol"
 	"golang.org/x/crypto/blake2b"
 )
 

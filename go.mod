@@ -1,4 +1,4 @@
-module github.com/slipe-fun/skid-v4
+module github.com/ephmrl-team/skid-v4
 
 go 1.26.4
 

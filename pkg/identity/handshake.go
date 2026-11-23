@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/slipe-fun/skid-v4/internal/crypto"
-	"github.com/slipe-fun/skid-v4/pkg/protocol"
+	"github.com/ephmrl-team/skid-v4/internal/crypto"
+	"github.com/ephmrl-team/skid-v4/pkg/protocol"
 )
 
 type EncryptedSyncKey struct {

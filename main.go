@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/slipe-fun/skid-v4/pkg/identity"
-	"github.com/slipe-fun/skid-v4/pkg/messages"
+	"github.com/ephmrl-team/skid-v4/pkg/identity"
+	"github.com/ephmrl-team/skid-v4/pkg/messages"
 )
 
 func main() {

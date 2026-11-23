@@ -1,6 +1,6 @@
 package crypto
 
-import "github.com/slipe-fun/skid-v4/pkg/protocol"
+import "github.com/ephmrl-team/skid-v4/pkg/protocol"
 
 func BuildAAD(aadType string, version protocol.Version, fields ...[]byte) []byte {
 	contextTag := []byte(version.Label(aadType))

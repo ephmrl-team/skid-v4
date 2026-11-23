@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/slipe-fun/skid-v4/internal/crypto"
-	"github.com/slipe-fun/skid-v4/pkg/identity"
-	"github.com/slipe-fun/skid-v4/pkg/protocol"
+	"github.com/ephmrl-team/skid-v4/internal/crypto"
+	"github.com/ephmrl-team/skid-v4/pkg/identity"
+	"github.com/ephmrl-team/skid-v4/pkg/protocol"
 	"github.com/vmihailenco/msgpack/v5"
 )
 

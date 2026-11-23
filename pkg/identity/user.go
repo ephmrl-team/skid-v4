@@ -6,9 +6,9 @@ import (
 	"github.com/cloudflare/circl/dh/x448"
 	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
 	"github.com/cloudflare/circl/sign/ed448"
+	"github.com/ephmrl-team/skid-v4/internal/crypto"
+	"github.com/ephmrl-team/skid-v4/pkg/protocol"
 	"github.com/mr-tron/base58/base58"
-	"github.com/slipe-fun/skid-v4/internal/crypto"
-	"github.com/slipe-fun/skid-v4/pkg/protocol"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/vmihailenco/msgpack/v5"
 )
