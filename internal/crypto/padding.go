@@ -6,15 +6,15 @@ import (
 )
 
 const (
-	padBucket            = 256
-	maxPaddedMessageSize = 64 * 1024
+	padBucket = 256
 )
+const MaxPaddedMessageSize = 64 * 1024
 
 func Pad(packed []byte) ([]byte, error) {
 	base := 4 + len(packed)
 	target := ((base + padBucket - 1) / padBucket) * padBucket
 
-	if target > maxPaddedMessageSize {
+	if target > MaxPaddedMessageSize {
 		return nil, errors.New("message too large")
 	}
 
@@ -34,13 +34,20 @@ func Pad(packed []byte) ([]byte, error) {
 }
 
 func Unpad(plaintext []byte) ([]byte, error) {
-	if len(plaintext) < 4 {
-		return nil, errors.New("padded message too short")
+	if len(plaintext) < 4 ||
+		len(plaintext) > MaxPaddedMessageSize ||
+		len(plaintext)%padBucket != 0 {
+		return nil, errors.New("invalid padded message size")
 	}
 
 	n := binary.BigEndian.Uint32(plaintext[:4])
 	if uint64(n) > uint64(len(plaintext)-4) {
 		return nil, errors.New("invalid padded message length")
+	}
+
+	expected := ((4 + int(n) + padBucket - 1) / padBucket) * padBucket
+	if expected != len(plaintext) {
+		return nil, errors.New("non-canonical padding")
 	}
 
 	return plaintext[4 : 4+int(n)], nil

@@ -13,6 +13,8 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 )
 
+const maxMessageCiphertextSize = crypto.MaxPaddedMessageSize + 16
+
 type EncryptedMessage struct {
 	Version    []byte
 	Ciphertext []byte
@@ -162,6 +164,18 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	}
 	if len(encryptedMessage.Salt) == 0 {
 		return nil, errors.New("salt cannot be empty")
+	}
+	if len(encryptedMessage.Ciphertext) > maxMessageCiphertextSize {
+		return nil, errors.New("ciphertext too large")
+	}
+	if len(encryptedMessage.Salt) != 32 {
+		return nil, errors.New("salt must be exactly 32 bytes")
+	}
+	if len(encryptedMessage.Nonce) != 12 {
+		return nil, errors.New("nonce must be exactly 12 bytes")
+	}
+	if len(encryptedMessage.Version) != 2 {
+		return nil, errors.New("version must be exactly 2 bytes")
 	}
 
 	var (
