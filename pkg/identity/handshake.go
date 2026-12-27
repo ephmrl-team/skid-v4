@@ -69,6 +69,11 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 		crypto.Zero(material)
 
 		crypto.Zero(rootKey)
+
+		if err != nil {
+			crypto.Zero(syncKey)
+			crypto.Zero(chatKey)
+		}
 	}()
 
 	ephemeralX448Public, ephemeralX448Secret, err = crypto.GenerateECDHKeyPair()
@@ -228,6 +233,11 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 		crypto.Zero(material)
 
 		crypto.Zero(rootKey)
+
+		if err != nil {
+			crypto.Zero(syncKey)
+			crypto.Zero(chatKey)
+		}
 	}()
 
 	version, err := protocol.Parse(payload.Version)

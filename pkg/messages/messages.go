@@ -227,6 +227,7 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	if err != nil {
 		return nil, err
 	}
+	defer crypto.Zero(plaintext)
 
 	packedMessage, err = crypto.Unpad(plaintext)
 	if err != nil {
@@ -237,6 +238,9 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	if err != nil {
 		return nil, err
 	}
+
+	content := append([]byte(nil), unpackedMessage.Content...)
+	unpackedMessage.Content = content
 
 	timestampBytes := make([]byte, 8) // Unix milliseconds
 	binary.BigEndian.PutUint64(timestampBytes, uint64(unpackedMessage.Timestamp))
