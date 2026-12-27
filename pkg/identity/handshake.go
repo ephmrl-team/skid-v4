@@ -35,6 +35,10 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 		return nil, nil, nil, errors.New("initiate: senderSecretKeys cannot be nil")
 	}
 
+	if err := senderSecretKeys.Validate(sender); err != nil {
+		return nil, nil, nil, err
+	}
+
 	var (
 		ephemeralX448Public          []byte
 		ephemeralX448Secret          []byte
@@ -187,9 +191,15 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 		if senderSecretKeys == nil {
 			return nil, nil, errors.New("finalize: senderSecretKeys cannot be nil when isSelf is true")
 		}
+		if err := senderSecretKeys.Validate(sender); err != nil {
+			return nil, nil, err
+		}
 	} else {
 		if receiverSecretKeys == nil {
 			return nil, nil, errors.New("finalize: receiverSecretKeys cannot be nil when isSelf is false")
+		}
+		if err := receiverSecretKeys.Validate(receiver); err != nil {
+			return nil, nil, err
 		}
 	}
 

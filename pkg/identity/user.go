@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
@@ -78,6 +79,52 @@ func (s *SecretKeys) Wipe() {
 
 func (s *SecretKeys) Pack() ([]byte, error) {
 	return msgpack.Marshal(s)
+}
+
+func (s *SecretKeys) Validate(user *User) error {
+	if s == nil {
+		return errors.New("secret keys cannot be nil")
+	}
+	if user == nil {
+		return errors.New("user cannot be nil")
+	}
+	if err := user.Validate(); err != nil {
+		return err
+	}
+	if len(s.MlKem768) != mlkem768.PrivateKeySize ||
+		len(s.X448) != x448.Size ||
+		len(s.Ed448) != ed448.PrivateKeySize {
+		return errors.New("invalid secret key length")
+	}
+
+	edPriv := ed448.NewKeyFromSeed(s.Ed448[:ed448.SeedSize])
+	edPub := edPriv.Public().(ed448.PublicKey)
+	if !bytes.Equal(edPub, user.PublicKeys.Ed448) {
+		crypto.Zero(edPriv)
+		return errors.New("Ed448 secret key does not match user")
+	}
+	crypto.Zero(edPriv)
+
+	x448Pub, err := crypto.DeriveX448PublicKey(s.X448)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(x448Pub, user.PublicKeys.X448) {
+		return errors.New("X448 secret key does not match user")
+	}
+
+	var mlPriv mlkem768.PrivateKey
+	if err := mlPriv.Unpack(s.MlKem768); err != nil {
+		return errors.New("invalid ML-KEM-768 secret key")
+	}
+	mlPub, err := mlPriv.Public().MarshalBinary()
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(mlPub, user.PublicKeys.MlKem768) {
+		return errors.New("ML-KEM-768 secret key does not match user")
+	}
+	return nil
 }
 
 func Unpack(packed []byte) (*SecretKeys, error) {
@@ -241,6 +288,9 @@ func EncryptSecretKeys(user *User, userSecretKeys *SecretKeys, masterKey []byte)
 	if err := user.Validate(); err != nil {
 		return nil, fmt.Errorf("user: %w", err)
 	}
+	if err := userSecretKeys.Validate(user); err != nil {
+		return nil, err
+	}
 
 	var (
 		packedSecretKeys []byte
@@ -396,6 +446,10 @@ func DecryptSecretKeys(encryptedSecretKeys *EncryptedSecretKeys, user *User, mas
 
 	unpackedSecretKeys, err := Unpack(packedSecretKeys)
 	if err != nil {
+		return nil, err
+	}
+	if err := unpackedSecretKeys.Validate(user); err != nil {
+		unpackedSecretKeys.Wipe()
 		return nil, err
 	}
 

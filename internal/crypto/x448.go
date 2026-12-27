@@ -53,3 +53,19 @@ func DeriveECDHSharedSecret(sk, pk []byte) ([]byte, error) {
 
 	return sharedOut, nil
 }
+
+func DeriveX448PublicKey(sk []byte) ([]byte, error) {
+	if len(sk) != x448.Size {
+		return nil, errors.New("invalid X448 secret key length")
+	}
+	var secret, public x448.Key
+	copy(secret[:], sk)
+	defer Zero(secret[:])
+	defer Zero(public[:])
+
+	x448.KeyGen(&public, &secret)
+
+	out := make([]byte, x448.Size)
+	copy(out, public[:])
+	return out, nil
+}

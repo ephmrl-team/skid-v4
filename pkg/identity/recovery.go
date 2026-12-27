@@ -45,6 +45,9 @@ func EncryptMasterKey(masterKey []byte, recoveryKey []byte, user *User, userSecr
 	if err := user.Validate(); err != nil {
 		return nil, fmt.Errorf("user: %w", err)
 	}
+	if err := userSecretKeys.Validate(user); err != nil {
+		return nil, err
+	}
 
 	version := protocol.CurrentVersion()
 
