@@ -87,7 +87,7 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 		return nil, nil, nil, err
 	}
 
-	version := protocol.Current
+	version := protocol.CurrentVersion()
 
 	contextData := crypto.ConcatBytes(
 		version.Bytes(),

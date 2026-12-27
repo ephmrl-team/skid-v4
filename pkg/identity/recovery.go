@@ -37,7 +37,7 @@ func EncryptMasterKey(masterKey []byte, recoveryKey []byte, user *User, userSecr
 		return nil, errors.New("user public keys are incomplete")
 	}
 
-	version := protocol.Current
+	version := protocol.CurrentVersion()
 
 	salt, err := crypto.RandomBytes(32)
 	if err != nil {

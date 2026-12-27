@@ -14,9 +14,13 @@ var (
 
 const Name = "skid"
 
-var Current = V4_1
+var сurrent = V4_1
 
 var supported = []Version{V4_1}
+
+func CurrentVersion() Version {
+	return сurrent
+}
 
 func (version Version) String() string { return fmt.Sprintf("%d.%d", version.Major, version.Minor) }
 

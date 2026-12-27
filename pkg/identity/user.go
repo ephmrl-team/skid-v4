@@ -239,7 +239,7 @@ func EncryptSecretKeys(user *User, userSecretKeys *SecretKeys, masterKey []byte)
 		crypto.Zero(derivedKey)
 	}()
 
-	version := protocol.Current
+	version := protocol.CurrentVersion()
 
 	packedSecretKeys, err = userSecretKeys.Pack()
 	if err != nil {

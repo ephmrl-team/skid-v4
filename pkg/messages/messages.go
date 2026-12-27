@@ -66,7 +66,7 @@ func Encrypt(key, content, syncKey []byte, me, recipient *identity.User) (*Encry
 		crypto.Zero(packedMessage)
 	}()
 
-	version := protocol.Current
+	version := protocol.CurrentVersion()
 
 	salt, err := crypto.RandomBytes(32)
 	if err != nil {
