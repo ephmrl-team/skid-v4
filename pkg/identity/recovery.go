@@ -2,7 +2,9 @@ package identity
 
 import (
 	"errors"
+	"fmt"
 
+	"github.com/cloudflare/circl/sign/ed448"
 	"github.com/ephmrl-team/skid-v4/internal/crypto"
 	"github.com/ephmrl-team/skid-v4/pkg/protocol"
 )
@@ -22,7 +24,6 @@ func EncryptMasterKey(masterKey []byte, recoveryKey []byte, user *User, userSecr
 	if userSecretKeys == nil {
 		return nil, errors.New("userSecretKeys cannot be nil")
 	}
-
 	if len(masterKey) == 0 {
 		return nil, errors.New("masterKey cannot be empty")
 	}
@@ -32,9 +33,17 @@ func EncryptMasterKey(masterKey []byte, recoveryKey []byte, user *User, userSecr
 	if len(userSecretKeys.Ed448) == 0 {
 		return nil, errors.New("Ed448 secret key is empty or missing")
 	}
-
 	if len(user.PublicKeys.MlKem768) == 0 || len(user.PublicKeys.X448) == 0 || len(user.PublicKeys.Ed448) == 0 {
 		return nil, errors.New("user public keys are incomplete")
+	}
+	if len(masterKey) != 32 {
+		return nil, errors.New("masterKey must be exactly 32 bytes")
+	}
+	if len(recoveryKey) != 32 {
+		return nil, errors.New("recoveryKey must be exactly 32 bytes")
+	}
+	if err := user.Validate(); err != nil {
+		return nil, fmt.Errorf("user: %w", err)
 	}
 
 	version := protocol.CurrentVersion()
@@ -51,7 +60,26 @@ func EncryptMasterKey(masterKey []byte, recoveryKey []byte, user *User, userSecr
 		user.PublicKeys.Ed448,
 	)
 
-	ciphertext, nonce, err := crypto.Encrypt(recoveryKey, masterKey, masterKeyAAD)
+	var encryptionKey []byte
+	if version != protocol.V4_1 {
+		encryptionKey, err = crypto.HKDF(
+			recoveryKey,
+			salt,
+			version.Label("encryption:recovery_key"),
+			32,
+		)
+		if err != nil {
+			return nil, err
+		}
+		defer crypto.Zero(encryptionKey)
+	}
+
+	key := recoveryKey
+	if encryptionKey != nil {
+		key = encryptionKey
+	}
+
+	ciphertext, nonce, err := crypto.Encrypt(key, masterKey, masterKeyAAD)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +115,6 @@ func DecryptMasterKey(encryptedMasterKey *EncryptedMasterKey, recoveryKey []byte
 	if user == nil {
 		return nil, errors.New("user cannot be nil")
 	}
-
 	if len(recoveryKey) == 0 {
 		return nil, errors.New("recoveryKey cannot be empty")
 	}
@@ -103,9 +130,26 @@ func DecryptMasterKey(encryptedMasterKey *EncryptedMasterKey, recoveryKey []byte
 	if len(encryptedMasterKey.Signature) == 0 {
 		return nil, errors.New("signature cannot be empty")
 	}
-
 	if len(user.PublicKeys.MlKem768) == 0 || len(user.PublicKeys.X448) == 0 || len(user.PublicKeys.Ed448) == 0 {
 		return nil, errors.New("user public keys are incomplete")
+	}
+	if len(recoveryKey) != 32 {
+		return nil, errors.New("recoveryKey must be exactly 32 bytes")
+	}
+	if len(encryptedMasterKey.Salt) != 32 {
+		return nil, errors.New("salt must be exactly 32 bytes")
+	}
+	if len(encryptedMasterKey.Nonce) != 12 {
+		return nil, errors.New("nonce must be exactly 12 bytes")
+	}
+	if len(encryptedMasterKey.Signature) != ed448.SignatureSize {
+		return nil, errors.New("signature must be exactly 114 bytes")
+	}
+	if len(encryptedMasterKey.Ciphertext) != 48 {
+		return nil, errors.New("invalid master key ciphertext size")
+	}
+	if err := user.Validate(); err != nil {
+		return nil, fmt.Errorf("user: %w", err)
 	}
 
 	var (
@@ -147,7 +191,26 @@ func DecryptMasterKey(encryptedMasterKey *EncryptedMasterKey, recoveryKey []byte
 		user.PublicKeys.Ed448,
 	)
 
-	masterKey, err := crypto.Decrypt(recoveryKey, encryptedMasterKey.Ciphertext, encryptedMasterKey.Nonce, masterKeyAAD)
+	var encryptionKey []byte
+	if version != protocol.V4_1 {
+		encryptionKey, err = crypto.HKDF(
+			recoveryKey,
+			encryptedMasterKey.Salt,
+			version.Label("encryption:recovery_key"),
+			32,
+		)
+		if err != nil {
+			return nil, err
+		}
+		defer crypto.Zero(encryptionKey)
+	}
+
+	key := recoveryKey
+	if encryptionKey != nil {
+		key = encryptionKey
+	}
+
+	masterKey, err := crypto.Decrypt(key, encryptedMasterKey.Ciphertext, encryptedMasterKey.Nonce, masterKeyAAD)
 	if err != nil {
 		return nil, err
 	}

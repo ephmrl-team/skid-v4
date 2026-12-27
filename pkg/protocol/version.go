@@ -10,16 +10,17 @@ type Version struct{ Major, Minor uint8 }
 
 var (
 	V4_1 = Version{4, 1}
+	V4_2 = Version{4, 2}
 )
 
 const Name = "skid"
 
-var сurrent = V4_1
+var current = V4_2
 
-var supported = []Version{V4_1}
+var supported = []Version{V4_1, V4_2}
 
 func CurrentVersion() Version {
-	return сurrent
+	return current
 }
 
 func (version Version) String() string { return fmt.Sprintf("%d.%d", version.Major, version.Minor) }
