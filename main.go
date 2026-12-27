@@ -93,32 +93,35 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Initializing handshake with", userB.ID)
-	handshakePayload, initializedChatKey, senderSyncKey, err := identity.InitiateKeyExchange(userA, secretA, userB)
+	handshakePayload, initializedChatKey, senderSyncKey, senderSessionID, err := identity.InitiateKeyExchange(userA, secretA, userB)
 	if err != nil {
 		panic(err)
 	}
 
 	fmt.Println(userAPrefix, "Hanshake initialized!")
+	fmt.Println(userAPrefix, "Session ID:", hex.EncodeToString(senderSessionID))
 	fmt.Println(userAPrefix, "Chat key:", hex.EncodeToString(initializedChatKey))
 
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Self-finalizing handshake...")
-	syncedChatKey, syncedSenderSyncKey, err := identity.FinalizeKeyExchange(handshakePayload, userA, secretA, userB, nil, true)
+	syncedChatKey, syncedSenderSyncKey, syncedSessionID, err := identity.FinalizeKeyExchange(handshakePayload, userA, secretA, userB, nil, true)
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(userAPrefix, "Hanshake finalized!")
+	fmt.Println(userAPrefix, "Session ID:", hex.EncodeToString(syncedSessionID))
 	fmt.Println(userAPrefix, "Chat key:", hex.EncodeToString(syncedChatKey))
 
 	fmt.Println()
 
 	fmt.Println(userBPrefix, "Finalizing handshake with", userA.ID)
-	receiverChatKey, receiverSyncKey, err := identity.FinalizeKeyExchange(handshakePayload, userA, nil, userB, secretB, false)
+	receiverChatKey, receiverSyncKey, receiverSessionID, err := identity.FinalizeKeyExchange(handshakePayload, userA, nil, userB, secretB, false)
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(userBPrefix, "Hanshake finalized!")
+	fmt.Println(userAPrefix, "Session ID:", hex.EncodeToString(receiverSessionID))
 	fmt.Println(userBPrefix, "Chat key:", hex.EncodeToString(receiverChatKey))
 
 	fmt.Println()

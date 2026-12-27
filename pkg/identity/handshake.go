@@ -22,21 +22,45 @@ type HandshakePayload struct {
 	EncryptedSyncKey    EncryptedSyncKey
 }
 
-func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *User) (*HandshakePayload, []byte, []byte, error) {
+func buildHandshakeContextData(
+	version protocol.Version,
+	sender, receiver *User,
+	ephemeralX448, receiverCiphertext []byte,
+) []byte {
+	fields := [][]byte{
+		version.Bytes(),
+		[]byte(sender.ID),
+		[]byte(receiver.ID),
+		sender.PublicKeys.X448,
+		receiver.PublicKeys.X448,
+		sender.PublicKeys.MlKem768,
+		receiver.PublicKeys.MlKem768,
+	}
+
+	if version != protocol.V4_1 {
+		fields = append(fields, sender.PublicKeys.Ed448, receiver.PublicKeys.Ed448)
+	}
+
+	fields = append(fields, ephemeralX448, receiverCiphertext)
+
+	return crypto.ConcatBytes(fields...)
+}
+
+func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *User) (*HandshakePayload, []byte, []byte, []byte, error) {
 	if err := sender.Validate(); err != nil {
-		return nil, nil, nil, fmt.Errorf("initiate: sender: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("initiate: sender: %w", err)
 	}
 
 	if err := receiver.Validate(); err != nil {
-		return nil, nil, nil, fmt.Errorf("initiate: receiver: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("initiate: receiver: %w", err)
 	}
 
 	if senderSecretKeys == nil {
-		return nil, nil, nil, errors.New("initiate: senderSecretKeys cannot be nil")
+		return nil, nil, nil, nil, errors.New("initiate: senderSecretKeys cannot be nil")
 	}
 
 	if err := senderSecretKeys.Validate(sender); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	var (
@@ -78,34 +102,30 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	ephemeralX448Public, ephemeralX448Secret, err = crypto.GenerateECDHKeyPair()
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	receiverMlKemCiphertext, receiverMlKemSharedSecret, err = crypto.EncapsulateMLKEM(receiver.PublicKeys.MlKem768)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	ecdhSharedSecret, err = crypto.DeriveECDHSharedSecret(ephemeralX448Secret, receiver.PublicKeys.X448)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	staticStaticECDHSharedSecret, err = crypto.DeriveECDHSharedSecret(senderSecretKeys.X448, receiver.PublicKeys.X448)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	version := protocol.CurrentVersion()
 
-	contextData := crypto.ConcatBytes(
-		version.Bytes(),
-		[]byte(sender.ID),
-		[]byte(receiver.ID),
-		sender.PublicKeys.X448,
-		receiver.PublicKeys.X448,
-		sender.PublicKeys.MlKem768,
-		receiver.PublicKeys.MlKem768,
+	contextData := buildHandshakeContextData(
+		version,
+		sender,
+		receiver,
 		ephemeralX448Public,
 		receiverMlKemCiphertext,
 	)
@@ -114,17 +134,17 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	temp, err = crypto.HKDF(senderSecretKeys.X448, sessionID[:], version.Label("sync_step1"), 32)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	syncMSK, err = crypto.HKDF(senderSecretKeys.MlKem768, temp, version.Label("sync_master_key"), 32)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	syncKey, err = crypto.HKDF(syncMSK, sessionID[:], version.Label("sync_key"), 32)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	syncAAD = crypto.BuildAAD("sync_material",
@@ -139,17 +159,17 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	syncKeyCiphertext, syncKeyNonce, err = crypto.Encrypt(syncKey, material, syncAAD)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	rootKey, err = crypto.HKDF(material, sessionID[:], version.Label("root_key"), 32)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	chatKey, err = crypto.HKDF(rootKey, sessionID[:], version.Label("chat_key"), 32)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	signedData := crypto.ConcatBytes(
@@ -164,7 +184,7 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 		version.Label("handshake_init"),
 	)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	return &HandshakePayload{
@@ -176,40 +196,39 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 			Ciphertext: syncKeyCiphertext,
 			Nonce:      syncKeyNonce,
 		},
-	}, chatKey, syncKey, nil
+	}, chatKey, syncKey, sessionID[:], nil
 }
 
-func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKeys *SecretKeys, receiver *User, receiverSecretKeys *SecretKeys, isSelf bool) ([]byte, []byte, error) {
+func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKeys *SecretKeys, receiver *User, receiverSecretKeys *SecretKeys, isSelf bool) ([]byte, []byte, []byte, error) {
 	if payload == nil {
-		return nil, nil, errors.New("finalize: payload cannot be nil")
+		return nil, nil, nil, errors.New("finalize: payload cannot be nil")
 	}
 
 	if err := sender.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("finalize: sender: %w", err)
+		return nil, nil, nil, fmt.Errorf("finalize: sender: %w", err)
 	}
 
 	if err := receiver.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("finalize: receiver: %w", err)
+		return nil, nil, nil, fmt.Errorf("finalize: receiver: %w", err)
 	}
 
 	if isSelf {
 		if senderSecretKeys == nil {
-			return nil, nil, errors.New("finalize: senderSecretKeys cannot be nil when isSelf is true")
+			return nil, nil, nil, errors.New("finalize: senderSecretKeys cannot be nil when isSelf is true")
 		}
 		if err := senderSecretKeys.Validate(sender); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	} else {
 		if receiverSecretKeys == nil {
-			return nil, nil, errors.New("finalize: receiverSecretKeys cannot be nil when isSelf is false")
+			return nil, nil, nil, errors.New("finalize: receiverSecretKeys cannot be nil when isSelf is false")
 		}
 		if err := receiverSecretKeys.Validate(receiver); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 
 	var (
-		senderMlKemSharedSecret      []byte
 		receiverMlKemSharedSecret    []byte
 		staticStaticECDHSharedSecret []byte
 		ecdhSharedSecret             []byte
@@ -223,7 +242,6 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 	)
 
 	defer func() {
-		crypto.Zero(senderMlKemSharedSecret)
 		crypto.Zero(receiverMlKemSharedSecret)
 		crypto.Zero(ecdhSharedSecret)
 		crypto.Zero(staticStaticECDHSharedSecret)
@@ -242,20 +260,16 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 
 	version, err := protocol.Parse(payload.Version)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := version.Check(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	contextData := crypto.ConcatBytes(
-		version.Bytes(),
-		[]byte(sender.ID),
-		[]byte(receiver.ID),
-		sender.PublicKeys.X448,
-		receiver.PublicKeys.X448,
-		sender.PublicKeys.MlKem768,
-		receiver.PublicKeys.MlKem768,
+	contextData := buildHandshakeContextData(
+		version,
+		sender,
+		receiver,
 		payload.SenderEphemeralX448,
 		payload.ReceiverCiphertext,
 	)
@@ -273,10 +287,10 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 		version.Label("handshake_init"),
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if !valid {
-		return nil, nil, errors.New("finalize: invalid sender signature")
+		return nil, nil, nil, errors.New("finalize: invalid sender signature")
 	}
 
 	sessionID := sha256.Sum256(contextData)
@@ -284,17 +298,17 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 	if isSelf {
 		temp, err = crypto.HKDF(senderSecretKeys.X448, sessionID[:], version.Label("sync_step1"), 32)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		syncMSK, err = crypto.HKDF(senderSecretKeys.MlKem768, temp, version.Label("sync_master_key"), 32)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		syncKey, err = crypto.HKDF(syncMSK, sessionID[:], version.Label("sync_key"), 32)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		syncAAD := crypto.BuildAAD("sync_material",
@@ -307,51 +321,51 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 
 		material, err = crypto.Decrypt(syncKey, payload.EncryptedSyncKey.Ciphertext, payload.EncryptedSyncKey.Nonce, syncAAD)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	} else {
 		ecdhSharedSecret, err = crypto.DeriveECDHSharedSecret(receiverSecretKeys.X448, payload.SenderEphemeralX448)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		staticStaticECDHSharedSecret, err = crypto.DeriveECDHSharedSecret(receiverSecretKeys.X448, sender.PublicKeys.X448)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		receiverMlKemSharedSecret, err = crypto.DecapsulateMLKEM(receiverSecretKeys.MlKem768, payload.ReceiverCiphertext)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		material = crypto.ConcatBytes(receiverMlKemSharedSecret, ecdhSharedSecret, staticStaticECDHSharedSecret)
 
 		temp, err = crypto.HKDF(receiverSecretKeys.X448, sessionID[:], version.Label("sync_step1"), 32)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		syncMSK, err = crypto.HKDF(receiverSecretKeys.MlKem768, temp, version.Label("sync_master_key"), 32)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		syncKey, err = crypto.HKDF(syncMSK, sessionID[:], version.Label("sync_key"), 32)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 
 	rootKey, err = crypto.HKDF(material, sessionID[:], version.Label("root_key"), 32)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	chatKey, err = crypto.HKDF(rootKey, sessionID[:], version.Label("chat_key"), 32)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	return chatKey, syncKey, nil
+	return chatKey, syncKey, sessionID[:], nil
 }
