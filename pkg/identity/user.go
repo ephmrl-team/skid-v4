@@ -85,8 +85,8 @@ func Unpack(packed []byte) (*SecretKeys, error) {
 	return &s, err
 }
 
-func DeriveAuthLookupID(recoveryKey []byte) string {
-	return base58.Encode(crypto.DeriveAuthLookupID(recoveryKey))
+func DeriveAuthLookupID(authKey []byte) string {
+	return base58.Encode(crypto.DeriveAuthLookupID(authKey))
 }
 
 func GenerateUserID(edPK, ecdhPK, mlkemPK []byte) string {

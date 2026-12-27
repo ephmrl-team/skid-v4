@@ -58,15 +58,15 @@ func HashPublicKeys(edPK, ecdhPK, mlkemPK []byte) []byte {
 	return hash[:16]
 }
 
-func DeriveAuthLookupID(recoveryKey []byte) []byte {
-	var recoveryKeyCopy []byte
+func DeriveAuthLookupID(authKey []byte) []byte {
+	var authKeyCopy []byte
 
-	recoveryKeyCopy = make([]byte, len(recoveryKey))
-	copy(recoveryKeyCopy, recoveryKey)
+	authKeyCopy = make([]byte, len(authKey))
+	copy(authKeyCopy, authKey)
 
-	defer Zero(recoveryKeyCopy)
+	defer Zero(authKeyCopy)
 
-	h := hmac.New(sha256.New, recoveryKeyCopy)
+	h := hmac.New(sha256.New, authKeyCopy)
 	h.Write([]byte(authTokenLabel))
 	mac := h.Sum(nil)
 
