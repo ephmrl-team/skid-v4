@@ -99,17 +99,17 @@ func (s *SecretKeys) Validate(user *User) error {
 
 	edPriv := ed448.NewKeyFromSeed(s.Ed448[:ed448.SeedSize])
 	edPub := edPriv.Public().(ed448.PublicKey)
-	if !bytes.Equal(edPub, user.PublicKeys.Ed448) {
+	if !bytes.Equal(edPub, user.PublicKeys.Ed448) || !bytes.Equal(edPriv, s.Ed448) {
 		crypto.Zero(edPriv)
 		return errors.New("Ed448 secret key does not match user")
 	}
 	crypto.Zero(edPriv)
 
-	x448Pub, err := crypto.DeriveX448PublicKey(s.X448)
+	xPub, err := crypto.DeriveX448PublicKey(s.X448)
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(x448Pub, user.PublicKeys.X448) {
+	if !bytes.Equal(xPub, user.PublicKeys.X448) {
 		return errors.New("X448 secret key does not match user")
 	}
 
