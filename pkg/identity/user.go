@@ -2,6 +2,7 @@ package identity
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/cloudflare/circl/dh/x448"
 	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
@@ -228,6 +229,19 @@ func NewRecoveryKey(rawRecoveryKey []byte) ([]byte, string, error) {
 }
 
 func EncryptSecretKeys(user *User, userSecretKeys *SecretKeys, masterKey []byte) (*EncryptedSecretKeys, error) {
+	if user == nil {
+		return nil, errors.New("user cannot be nil")
+	}
+	if userSecretKeys == nil {
+		return nil, errors.New("userSecretKeys cannot be nil")
+	}
+	if len(masterKey) != 32 {
+		return nil, errors.New("masterKey must be exactly 32 bytes")
+	}
+	if err := user.Validate(); err != nil {
+		return nil, fmt.Errorf("user: %w", err)
+	}
+
 	var (
 		packedSecretKeys []byte
 		derivedKey       []byte
@@ -297,6 +311,28 @@ func EncryptSecretKeys(user *User, userSecretKeys *SecretKeys, masterKey []byte)
 }
 
 func DecryptSecretKeys(encryptedSecretKeys *EncryptedSecretKeys, user *User, masterKey []byte) (*SecretKeys, error) {
+	if encryptedSecretKeys == nil {
+		return nil, errors.New("encryptedSecretKeys cannot be nil")
+	}
+	if user == nil {
+		return nil, errors.New("user cannot be nil")
+	}
+	if len(masterKey) != 32 {
+		return nil, errors.New("masterKey must be exactly 32 bytes")
+	}
+	if err := user.Validate(); err != nil {
+		return nil, fmt.Errorf("user: %w", err)
+	}
+	if len(encryptedSecretKeys.Version) != 2 ||
+		len(encryptedSecretKeys.Nonce) != 12 ||
+		len(encryptedSecretKeys.Salt) != 32 ||
+		len(encryptedSecretKeys.Signature) != ed448.SignatureSize {
+		return nil, errors.New("invalid encrypted secret keys envelope")
+	}
+	if len(encryptedSecretKeys.Ciphertext) < 16 || len(encryptedSecretKeys.Ciphertext) > 64*1024 {
+		return nil, errors.New("invalid encrypted secret keys ciphertext size")
+	}
+
 	var (
 		derivedKey       []byte
 		packedSecretKeys []byte
