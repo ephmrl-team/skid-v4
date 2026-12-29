@@ -25,7 +25,7 @@ type EncryptedMessage struct {
 type Message struct {
 	Content   []byte
 	AuthorID  string
-	SyncTag   []byte
+	AuthorTag []byte
 	Timestamp int64 // Unix milliseconds
 }
 
@@ -39,7 +39,7 @@ func Unpack(packed []byte) (*Message, error) {
 	return &m, err
 }
 
-func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*EncryptedMessage, error) {
+func Encrypt(key, content, syncSeed, sessionID []byte, me, recipient *identity.User) (*EncryptedMessage, error) {
 	if err := me.Validate(); err != nil {
 		return nil, fmt.Errorf("sender: %s", err)
 	}
@@ -54,8 +54,12 @@ func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*Encr
 	if len(syncSeed) == 0 {
 		return nil, errors.New("sync key cannot be empty")
 	}
+	if len(sessionID) == 0 {
+		return nil, errors.New("session ID cannot be empty")
+	}
 
 	var (
+		syncKey       []byte
 		derivedKey    []byte
 		payloadData   []byte
 		packedMessage []byte
@@ -63,6 +67,7 @@ func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*Encr
 	)
 
 	defer func() {
+		crypto.Zero(syncKey)
 		crypto.Zero(derivedKey)
 		crypto.Zero(payloadData)
 		crypto.Zero(packedMessage)
@@ -103,9 +108,19 @@ func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*Encr
 	timestampBytes := make([]byte, 8)
 	binary.BigEndian.PutUint64(timestampBytes, uint64(timestamp))
 
+	syncKey, err = crypto.HKDF(syncSeed, sessionID, version.Label("sync_key"), 32)
+	if err != nil {
+		return nil, err
+	}
+
+	authorKey, err := crypto.HKDF(syncKey, salt, version.Label("author_tag"), 32)
+	if err != nil {
+		return nil, err
+	}
+
 	payloadData = crypto.ConcatBytes(timestampBytes, []byte(me.ID), content)
 
-	syncTag, err := crypto.ComputeHMAC(syncSeed, payloadData)
+	authorTag, err := crypto.ComputeHMAC(authorKey, payloadData)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +128,7 @@ func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*Encr
 	message := Message{
 		Content:   content,
 		AuthorID:  me.ID,
-		SyncTag:   syncTag,
+		AuthorTag: authorTag,
 		Timestamp: timestamp,
 	}
 
@@ -141,7 +156,7 @@ func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*Encr
 	}, nil
 }
 
-func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, recipient *identity.User) (*Message, error) {
+func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncSeed, sessionID []byte, me, recipient *identity.User) (*Message, error) {
 	if err := me.Validate(); err != nil {
 		return nil, fmt.Errorf("sender: %s", err)
 	}
@@ -153,7 +168,7 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	if len(key) == 0 {
 		return nil, errors.New("decryption key cannot be empty")
 	}
-	if len(syncKey) == 0 {
+	if len(syncSeed) == 0 {
 		return nil, errors.New("sync key cannot be empty")
 	}
 	if len(encryptedMessage.Ciphertext) == 0 {
@@ -179,6 +194,7 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	}
 
 	var (
+		syncKey         []byte
 		derivedKey      []byte
 		packedMessage   []byte
 		unpackedMessage *Message
@@ -187,6 +203,7 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	)
 
 	defer func() {
+		crypto.Zero(syncKey)
 		crypto.Zero(derivedKey)
 		crypto.Zero(packedMessage)
 		crypto.Zero(payloadData)
@@ -245,14 +262,24 @@ func Decrypt(key []byte, encryptedMessage EncryptedMessage, syncKey []byte, me, 
 	timestampBytes := make([]byte, 8) // Unix milliseconds
 	binary.BigEndian.PutUint64(timestampBytes, uint64(unpackedMessage.Timestamp))
 
-	payloadData = crypto.ConcatBytes(timestampBytes, []byte(me.ID), unpackedMessage.Content)
-
-	syncTag, err := crypto.ComputeHMAC(syncKey, payloadData)
+	syncKey, err = crypto.HKDF(syncSeed, sessionID, version.Label("sync_key"), 32)
 	if err != nil {
 		return nil, err
 	}
 
-	if hmac.Equal(unpackedMessage.SyncTag, syncTag) {
+	authorKey, err := crypto.HKDF(syncKey, encryptedMessage.Salt, version.Label("author_tag"), 32)
+	if err != nil {
+		return nil, err
+	}
+
+	payloadData = crypto.ConcatBytes(timestampBytes, []byte(me.ID), unpackedMessage.Content)
+
+	authorTag, err := crypto.ComputeHMAC(authorKey, payloadData)
+	if err != nil {
+		return nil, err
+	}
+
+	if hmac.Equal(unpackedMessage.AuthorTag, authorTag) {
 		unpackedMessage.AuthorID = me.ID
 	} else {
 		unpackedMessage.AuthorID = recipient.ID
