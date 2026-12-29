@@ -39,7 +39,7 @@ func Unpack(packed []byte) (*Message, error) {
 	return &m, err
 }
 
-func Encrypt(key, content, syncKey []byte, me, recipient *identity.User) (*EncryptedMessage, error) {
+func Encrypt(key, content, syncSeed []byte, me, recipient *identity.User) (*EncryptedMessage, error) {
 	if err := me.Validate(); err != nil {
 		return nil, fmt.Errorf("sender: %s", err)
 	}
@@ -51,7 +51,7 @@ func Encrypt(key, content, syncKey []byte, me, recipient *identity.User) (*Encry
 	if len(key) == 0 {
 		return nil, errors.New("encryption key cannot be empty")
 	}
-	if len(syncKey) == 0 {
+	if len(syncSeed) == 0 {
 		return nil, errors.New("sync key cannot be empty")
 	}
 
@@ -105,7 +105,7 @@ func Encrypt(key, content, syncKey []byte, me, recipient *identity.User) (*Encry
 
 	payloadData = crypto.ConcatBytes(timestampBytes, []byte(me.ID), content)
 
-	syncTag, err := crypto.ComputeHMAC(syncKey, payloadData)
+	syncTag, err := crypto.ComputeHMAC(syncSeed, payloadData)
 	if err != nil {
 		return nil, err
 	}

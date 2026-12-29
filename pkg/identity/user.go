@@ -145,7 +145,7 @@ func GenerateUserID(edPK, ecdhPK, mlkemPK []byte) string {
 	return base58.Encode(truncatedHash)
 }
 
-func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, []byte, string, error) {
+func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, string, error) {
 	var err error
 
 	var mlKem768Secret, x448Secret, ed448Secret []byte
@@ -169,7 +169,7 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, []byte, str
 
 	authKey, err = crypto.HKDF(rawRecoveryKey, nil, derivationAuthLookupID, 32)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, "", err
 	}
 	defer crypto.Zero(authKey)
 
@@ -177,7 +177,7 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, []byte, str
 
 	recoveryKey, err = crypto.HKDF(rawRecoveryKey, nil, derivationRecoveryKey, 32)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, "", err
 	}
 
 	masterKey = random.GetRandomBytes(32)
@@ -187,19 +187,19 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, []byte, str
 	var mlKem768Public []byte
 	mlKem768Public, mlKem768Secret, err = crypto.GenerateMLKEMKeyPair()
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, "", err
 	}
 
 	var x448Public []byte
 	x448Public, x448Secret, err = crypto.GenerateECDHKeyPair()
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, "", err
 	}
 
 	var ed448Public []byte
 	ed448Public, ed448Secret, err = crypto.GenerateEd448KeyPair()
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, "", err
 	}
 
 	user := &User{
@@ -218,7 +218,7 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, []byte, str
 		Ed448:    ed448Secret,
 	}
 
-	return user, secret, rawRecoveryKey, recoveryKey, masterKey, syncSeed, lookupID, nil
+	return user, secret, rawRecoveryKey, recoveryKey, masterKey, lookupID, nil
 }
 
 func NewSecretKeys(syncSeed, kem, ecdh, ed []byte) (secret *SecretKeys, err error) {

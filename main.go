@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	userA, secretA, _, userARecoveryKey, userAMasterKey, userASyncSeed, userALookupID, err := identity.GenerateIdentity()
+	userA, secretA, _, userARecoveryKey, userAMasterKey, userALookupID, err := identity.GenerateIdentity()
 	if err != nil {
 		panic(err)
 	}
@@ -25,13 +25,13 @@ func main() {
 	}
 	_ = restoredUser
 
-	restoredSecret, err := identity.NewSecretKeys(userASyncSeed, secretA.MlKem768, secretA.X448, secretA.Ed448)
+	restoredSecret, err := identity.NewSecretKeys(secretA.SyncSeed, secretA.MlKem768, secretA.X448, secretA.Ed448)
 	if err != nil {
 		panic(err)
 	}
 	defer restoredSecret.Wipe()
 
-	userB, secretB, _, _, _, _, userBLookupID, err := identity.GenerateIdentity()
+	userB, secretB, _, _, _, userBLookupID, err := identity.GenerateIdentity()
 	if err != nil {
 		panic(err)
 	}
@@ -93,7 +93,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Initializing handshake with", userB.ID)
-	handshakePayload, initializedChatKey, senderSyncKey, senderSessionID, err := identity.InitiateKeyExchange(userA, secretA, userB)
+	handshakePayload, initializedChatKey, senderSessionID, err := identity.InitiateKeyExchange(userA, secretA, userB)
 	if err != nil {
 		panic(err)
 	}
@@ -105,7 +105,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Self-finalizing handshake...")
-	syncedChatKey, syncedSenderSyncKey, syncedSessionID, err := identity.FinalizeKeyExchange(handshakePayload, userA, secretA, userB, nil, true)
+	syncedChatKey, syncedSessionID, err := identity.FinalizeKeyExchange(handshakePayload, userA, secretA, userB, nil, true)
 	if err != nil {
 		panic(err)
 	}
@@ -116,7 +116,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userBPrefix, "Finalizing handshake with", userA.ID)
-	receiverChatKey, receiverSyncKey, receiverSessionID, err := identity.FinalizeKeyExchange(handshakePayload, userA, nil, userB, secretB, false)
+	receiverChatKey, receiverSessionID, err := identity.FinalizeKeyExchange(handshakePayload, userA, nil, userB, secretB, false)
 	if err != nil {
 		panic(err)
 	}
@@ -127,7 +127,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Sending message to", userB.ID)
-	encryptedMsg1, err := messages.Encrypt(initializedChatKey, []byte("Hello, Bob!"), senderSyncKey, userA, userB)
+	encryptedMsg1, err := messages.Encrypt(initializedChatKey, []byte("Hello, Bob!"), secretA.SyncSeed, userA, userB)
 	if err != nil {
 		panic(err)
 	}
@@ -136,7 +136,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userBPrefix, "Receiving message from", userA.ID)
-	decryptedMsg1, err := messages.Decrypt(receiverChatKey, *encryptedMsg1, receiverSyncKey, userB, userA)
+	decryptedMsg1, err := messages.Decrypt(receiverChatKey, *encryptedMsg1, secretB.SyncSeed, userB, userA)
 	if err != nil {
 		panic(err)
 	}
@@ -147,7 +147,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Syncing own outgoing message...")
-	syncedMsg1, err := messages.Decrypt(syncedChatKey, *encryptedMsg1, syncedSenderSyncKey, userA, userB)
+	syncedMsg1, err := messages.Decrypt(syncedChatKey, *encryptedMsg1, secretA.SyncSeed, userA, userB)
 	if err != nil {
 		panic(err)
 	}
@@ -158,7 +158,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userBPrefix, "Sending reply to", userA.ID)
-	encryptedMsg2, err := messages.Encrypt(receiverChatKey, []byte("Hey, Alice!"), receiverSyncKey, userB, userA)
+	encryptedMsg2, err := messages.Encrypt(receiverChatKey, []byte("Hey, Alice!"), secretB.SyncSeed, userB, userA)
 	if err != nil {
 		panic(err)
 	}
@@ -167,7 +167,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Receiving reply from", userB.ID)
-	decryptedMsg2, err := messages.Decrypt(syncedChatKey, *encryptedMsg2, syncedSenderSyncKey, userA, userB)
+	decryptedMsg2, err := messages.Decrypt(syncedChatKey, *encryptedMsg2, secretA.SyncSeed, userA, userB)
 	if err != nil {
 		panic(err)
 	}
