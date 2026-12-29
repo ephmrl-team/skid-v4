@@ -68,9 +68,8 @@ func DeriveAuthLookupID(authKey []byte) []byte {
 
 	h := hmac.New(sha256.New, authKeyCopy)
 	h.Write([]byte(authTokenLabel))
-	mac := h.Sum(nil)
 
-	return mac[:16]
+	return h.Sum(nil)
 }
 
 func GenerateMessageInfo(version protocol.Version, idA, idB string) (string, error) {
