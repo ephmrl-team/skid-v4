@@ -27,6 +27,7 @@ type PublicKeys struct {
 }
 
 type SecretKeys struct {
+	SyncSeed []byte
 	MlKem768 []byte
 	X448     []byte
 	Ed448    []byte
@@ -93,7 +94,8 @@ func (s *SecretKeys) Validate(user *User) error {
 	}
 	if len(s.MlKem768) != mlkem768.PrivateKeySize ||
 		len(s.X448) != x448.Size ||
-		len(s.Ed448) != ed448.PrivateKeySize {
+		len(s.Ed448) != ed448.PrivateKeySize ||
+		len(s.SyncSeed) != 32 {
 		return errors.New("invalid secret key length")
 	}
 
@@ -143,11 +145,11 @@ func GenerateUserID(edPK, ecdhPK, mlkemPK []byte) string {
 	return base58.Encode(truncatedHash)
 }
 
-func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, string, error) {
+func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, []byte, string, error) {
 	var err error
 
 	var mlKem768Secret, x448Secret, ed448Secret []byte
-	var rawRecoveryKey, recoveryKey, authKey, masterKey []byte
+	var rawRecoveryKey, recoveryKey, authKey, masterKey, syncSeed []byte
 
 	defer func() {
 		if err != nil {
@@ -159,6 +161,7 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, string, err
 			crypto.Zero(recoveryKey)
 			crypto.Zero(authKey)
 			crypto.Zero(masterKey)
+			crypto.Zero(syncSeed)
 		}
 	}()
 
@@ -166,7 +169,7 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, string, err
 
 	authKey, err = crypto.HKDF(rawRecoveryKey, nil, derivationAuthLookupID, 32)
 	if err != nil {
-		return nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, nil, "", err
 	}
 	defer crypto.Zero(authKey)
 
@@ -174,27 +177,29 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, string, err
 
 	recoveryKey, err = crypto.HKDF(rawRecoveryKey, nil, derivationRecoveryKey, 32)
 	if err != nil {
-		return nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, nil, "", err
 	}
 
 	masterKey = random.GetRandomBytes(32)
 
+	syncSeed = random.GetRandomBytes(32)
+
 	var mlKem768Public []byte
 	mlKem768Public, mlKem768Secret, err = crypto.GenerateMLKEMKeyPair()
 	if err != nil {
-		return nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, nil, "", err
 	}
 
 	var x448Public []byte
 	x448Public, x448Secret, err = crypto.GenerateECDHKeyPair()
 	if err != nil {
-		return nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, nil, "", err
 	}
 
 	var ed448Public []byte
 	ed448Public, ed448Secret, err = crypto.GenerateEd448KeyPair()
 	if err != nil {
-		return nil, nil, nil, nil, nil, "", err
+		return nil, nil, nil, nil, nil, nil, "", err
 	}
 
 	user := &User{
@@ -207,15 +212,19 @@ func GenerateIdentity() (*User, *SecretKeys, []byte, []byte, []byte, string, err
 	}
 
 	secret := &SecretKeys{
+		SyncSeed: syncSeed,
 		MlKem768: mlKem768Secret,
 		X448:     x448Secret,
 		Ed448:    ed448Secret,
 	}
 
-	return user, secret, rawRecoveryKey, recoveryKey, masterKey, lookupID, nil
+	return user, secret, rawRecoveryKey, recoveryKey, masterKey, syncSeed, lookupID, nil
 }
 
-func NewSecretKeys(kem, ecdh, ed []byte) (secret *SecretKeys, err error) {
+func NewSecretKeys(syncSeed, kem, ecdh, ed []byte) (secret *SecretKeys, err error) {
+	if len(syncSeed) != 32 {
+		return nil, errors.New("invalid sync key size: must be exactly 32 bytes")
+	}
 	if len(kem) != mlkem768.PrivateKeySize {
 		return nil, errors.New("invalid ML-KEM-768 secret key size: must be exactly 2400 bytes")
 	}
@@ -226,15 +235,19 @@ func NewSecretKeys(kem, ecdh, ed []byte) (secret *SecretKeys, err error) {
 		return nil, errors.New("invalid Ed448 secret key size: must be exactly 114 bytes")
 	}
 
-	var kemCopy, ecdhCopy, edCopy []byte
+	var syncSeedCopy, kemCopy, ecdhCopy, edCopy []byte
 
 	defer func() {
 		if err != nil {
+			crypto.Zero(syncSeedCopy)
 			crypto.Zero(kemCopy)
 			crypto.Zero(ecdhCopy)
 			crypto.Zero(edCopy)
 		}
 	}()
+
+	syncSeedCopy = make([]byte, len(syncSeed))
+	copy(syncSeedCopy, syncSeed)
 
 	kemCopy = make([]byte, len(kem))
 	copy(kemCopy, kem)
@@ -246,6 +259,7 @@ func NewSecretKeys(kem, ecdh, ed []byte) (secret *SecretKeys, err error) {
 	copy(edCopy, ed)
 
 	secret = &SecretKeys{
+		SyncSeed: syncSeedCopy,
 		MlKem768: kemCopy,
 		X448:     ecdhCopy,
 		Ed448:    edCopy,

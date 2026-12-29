@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	userA, secretA, _, userARecoveryKey, userAMasterKey, userALookupID, err := identity.GenerateIdentity()
+	userA, secretA, _, userARecoveryKey, userAMasterKey, userASyncSeed, userALookupID, err := identity.GenerateIdentity()
 	if err != nil {
 		panic(err)
 	}
@@ -25,13 +25,13 @@ func main() {
 	}
 	_ = restoredUser
 
-	restoredSecret, err := identity.NewSecretKeys(secretA.MlKem768, secretA.X448, secretA.Ed448)
+	restoredSecret, err := identity.NewSecretKeys(userASyncSeed, secretA.MlKem768, secretA.X448, secretA.Ed448)
 	if err != nil {
 		panic(err)
 	}
 	defer restoredSecret.Wipe()
 
-	userB, secretB, _, _, _, userBLookupID, err := identity.GenerateIdentity()
+	userB, secretB, _, _, _, _, userBLookupID, err := identity.GenerateIdentity()
 	if err != nil {
 		panic(err)
 	}
