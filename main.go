@@ -93,7 +93,7 @@ func main() {
 	fmt.Println()
 
 	fmt.Println(userAPrefix, "Initializing handshake with", userB.ID)
-	handshakePayload, initializedChatKey, senderSessionID, err := identity.InitiateKeyExchange(userA, secretA, userB)
+	handshakePayload, initializedChatKey, senderSessionID, err := identity.InitiateKeyExchange(identity.HandshakeTypeOneToOne, userA, secretA, userB)
 	if err != nil {
 		panic(err)
 	}

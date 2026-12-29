@@ -9,26 +9,44 @@ import (
 	"github.com/ephmrl-team/skid-v4/pkg/protocol"
 )
 
+type HandshakeType string
+
+const (
+	HandshakeTypeOneToOne HandshakeType = "1to1"
+)
+
+func (t HandshakeType) IsValid() bool {
+	switch t {
+	case HandshakeTypeOneToOne:
+		return true
+	default:
+		return false
+	}
+}
+
 type SyncEnvelope struct {
 	Ciphertext []byte `json:"ciphertext"`
 	Nonce      []byte `json:"nonce"`
 }
 
 type HandshakePayload struct {
-	Version             []byte `json:"version"`
-	ReceiverCiphertext  []byte `json:"receiver_ciphertext"`
-	SenderEphemeralX448 []byte `json:"sender_ephemeral_x448"`
-	SenderSignature     []byte `json:"sender_signature"`
+	Version             []byte        `json:"version"`
+	Type                HandshakeType `json:"type"`
+	ReceiverCiphertext  []byte        `json:"receiver_ciphertext"`
+	SenderEphemeralX448 []byte        `json:"sender_ephemeral_x448"`
+	SenderSignature     []byte        `json:"sender_signature"`
 	SyncEnvelope        `json:"sync_envelope"`
 }
 
 func buildHandshakeContextData(
 	version protocol.Version,
+	handshakeType HandshakeType,
 	sender, receiver *User,
 	ephemeralX448, receiverCiphertext []byte,
 ) []byte {
 	fields := [][]byte{
 		version.Bytes(),
+		[]byte(handshakeType),
 		[]byte(sender.ID),
 		[]byte(receiver.ID),
 		sender.PublicKeys.X448,
@@ -46,7 +64,7 @@ func buildHandshakeContextData(
 	return crypto.ConcatBytes(fields...)
 }
 
-func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *User) (*HandshakePayload, []byte, []byte, error) {
+func InitiateKeyExchange(handshakeType HandshakeType, sender *User, senderSecretKeys *SecretKeys, receiver *User) (*HandshakePayload, []byte, []byte, error) {
 	if err := sender.Validate(); err != nil {
 		return nil, nil, nil, fmt.Errorf("initiate: sender: %w", err)
 	}
@@ -61,6 +79,10 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	if err := senderSecretKeys.Validate(sender); err != nil {
 		return nil, nil, nil, err
+	}
+
+	if !handshakeType.IsValid() {
+		return nil, nil, nil, errors.New("initiate: invalid handshake type")
 	}
 
 	var (
@@ -120,6 +142,7 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	contextData := buildHandshakeContextData(
 		version,
+		handshakeType,
 		sender,
 		receiver,
 		ephemeralX448Public,
@@ -135,6 +158,7 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	syncAAD = crypto.BuildAAD("sync_material",
 		version,
+		[]byte(handshakeType),
 		sessionID[:],
 		[]byte(sender.ID),
 		[]byte(receiver.ID),
@@ -175,6 +199,7 @@ func InitiateKeyExchange(sender *User, senderSecretKeys *SecretKeys, receiver *U
 
 	return &HandshakePayload{
 		Version:             version.Bytes(),
+		Type:                handshakeType,
 		ReceiverCiphertext:  receiverMlKemCiphertext,
 		SenderEphemeralX448: ephemeralX448Public,
 		SenderSignature:     signature,
@@ -196,6 +221,10 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 
 	if err := receiver.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("finalize: receiver: %w", err)
+	}
+
+	if !payload.Type.IsValid() {
+		return nil, nil, errors.New("initiate: invalid handshake type")
 	}
 
 	if isSelf {
@@ -250,6 +279,7 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 
 	contextData := buildHandshakeContextData(
 		version,
+		payload.Type,
 		sender,
 		receiver,
 		payload.SenderEphemeralX448,
@@ -285,6 +315,7 @@ func FinalizeKeyExchange(payload *HandshakePayload, sender *User, senderSecretKe
 
 		syncAAD := crypto.BuildAAD("sync_material",
 			version,
+			[]byte(payload.Type),
 			sessionID[:],
 			[]byte(sender.ID),
 			[]byte(receiver.ID),
